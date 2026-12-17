@@ -1,0 +1,99 @@
+{
+	"name": "df_silver_constructors",
+	"properties": {
+		"folder": {
+			"name": "silver"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "dw_bronze_constructors_sql",
+						"type": "DatasetReference"
+					},
+					"name": "source1"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "dw_silver_constructors_sql",
+						"type": "DatasetReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "aggregate1"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          constructorId as string,",
+				"          constructorRef as string,",
+				"          name as string,",
+				"          nationality as string,",
+				"          url as string,",
+				"          {_source_file} as string,",
+				"          {_ingested_at} as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     isolationLevel: 'READ_UNCOMMITTED',",
+				"     format: 'table') ~> source1",
+				"source1 derive(each(match(type == 'string'), $$ = iif(in(['\\\\N','N/A','NULL',''], regexReplace(trim($$), '\\\\s+', ' ')), toString(null()), regexReplace(trim($$), '\\\\s+', ' ')))) ~> derivedColumn1",
+				"derivedColumn1 derive(constructorId = toInteger(constructorId),",
+				"          name = iif(name == lower(name) || (name == upper(name) && length(name) > 4), initCap(lower(name)), name),",
+				"          nationality = iif(nationality == lower(nationality) || nationality == upper(nationality), initCap(lower(nationality)), nationality)) ~> derivedColumn2",
+				"derivedColumn2 derive(nationality = coalesce(nationality, 'Unknown')) ~> derivedColumn3",
+				"derivedColumn3 select(mapColumn(",
+				"          constructor_id = constructorId,",
+				"          constructor_ref = constructorRef,",
+				"          constructor_name = name,",
+				"          nationality",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 aggregate(groupBy(constructor_id),",
+				"     each(match(name != 'constructor_id'), $$ = first($$))) ~> aggregate1",
+				"aggregate1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     input(",
+				"          constructor_id as integer,",
+				"          constructor_ref as string,",
+				"          constructor_name as string,",
+				"          nationality as string",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     truncate:true,",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          constructor_id,",
+				"          constructor_ref,",
+				"          constructor_name,",
+				"          nationality",
+				"     )) ~> sink1"
+			]
+		}
+	}
+}

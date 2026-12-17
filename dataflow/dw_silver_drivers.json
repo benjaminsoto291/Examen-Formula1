@@ -1,0 +1,123 @@
+{
+	"name": "dw_silver_drivers",
+	"properties": {
+		"folder": {
+			"name": "silver"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "dw_bronze_drivers_sql",
+						"type": "DatasetReference"
+					},
+					"name": "source1"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "dw_silver_drivers_sql",
+						"type": "DatasetReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "aggregate1"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          driverId as string,",
+				"          driverRef as string,",
+				"          number as string,",
+				"          code as string,",
+				"          forename as string,",
+				"          surname as string,",
+				"          dob as string,",
+				"          nationality as string,",
+				"          url as string,",
+				"          {_source_file} as string,",
+				"          {_ingested_at} as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     isolationLevel: 'READ_UNCOMMITTED',",
+				"     format: 'table') ~> source1",
+				"source1 derive(each(match(type == 'string'), $$ = iif(in(['\\\\N','N/A','NULL',''], regexReplace(trim($$), '\\\\s+', ' ')), toString(null()), regexReplace(trim($$), '\\\\s+', ' ')))) ~> derivedColumn1",
+				"derivedColumn1 derive(driverId = toInteger(driverId),",
+				"          number = toInteger(number),",
+				"          code = upper(code),",
+				"          forename = iif(forename == lower(forename) || forename == upper(forename), initCap(lower(forename)), forename),",
+				"          surname = iif(surname == lower(surname) || surname == upper(surname), initCap(lower(surname)), surname),",
+				"          nationality = iif(nationality == lower(nationality) || nationality == upper(nationality), initCap(lower(nationality)), nationality),",
+				"          dob = case(   regexMatch(dob, '^\\\\d{4}-\\\\d{2}-\\\\d{2}$'), toDate(dob, 'yyyy-MM-dd'),   regexMatch(dob, '^\\\\d{4}/\\\\d{2}/\\\\d{2}$'), toDate(dob, 'yyyy/MM/dd'),   regexMatch(dob, '^\\\\d{2}/\\\\d{2}/\\\\d{4}$'), toDate(dob, 'dd/MM/yyyy'),   regexMatch(dob, '^\\\\d{2}-\\\\d{2}-\\\\d{4}$'), toDate(dob, 'MM-dd-yyyy'),   regexMatch(dob, '^\\\\d{2}-[A-Za-z]{3}-\\\\d{4}$'), toDate(dob, 'dd-MMM-yyyy') )) ~> derivedColumn2",
+				"derivedColumn2 derive(nationality = iif(coalesce(nationality, 'Unknown') == 'Argentinian', 'Argentine', coalesce(nationality, 'Unknown')),",
+				"          full_name = concat(coalesce(forename, ''), ' ', coalesce(surname, ''))) ~> derivedColumn3",
+				"derivedColumn3 select(mapColumn(",
+				"          driver_id = driverId,",
+				"          driver_ref = driverRef,",
+				"          permanent_number = number,",
+				"          driver_code = code,",
+				"          forename,",
+				"          surname,",
+				"          dob,",
+				"          nationality,",
+				"          full_name",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 aggregate(groupBy(driver_id),",
+				"     each(match(name != 'driver_id'), $$ = first($$))) ~> aggregate1",
+				"aggregate1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     input(",
+				"          driver_id as integer,",
+				"          driver_ref as string,",
+				"          permanent_number as integer,",
+				"          driver_code as string,",
+				"          forename as string,",
+				"          surname as string,",
+				"          full_name as string,",
+				"          dob as date,",
+				"          nationality as string",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     truncate:true,",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          driver_id,",
+				"          driver_ref,",
+				"          permanent_number,",
+				"          driver_code,",
+				"          forename,",
+				"          surname,",
+				"          full_name,",
+				"          dob,",
+				"          nationality",
+				"     )) ~> sink1"
+			]
+		}
+	}
+}
