@@ -1,0 +1,95 @@
+{
+	"name": "df_silver_status",
+	"properties": {
+		"folder": {
+			"name": "silver"
+		},
+		"type": "MappingDataFlow",
+		"typeProperties": {
+			"sources": [
+				{
+					"dataset": {
+						"referenceName": "dw_bronze_status_sql",
+						"type": "DatasetReference"
+					},
+					"name": "source1"
+				}
+			],
+			"sinks": [
+				{
+					"dataset": {
+						"referenceName": "dw_silver_status_sql",
+						"type": "DatasetReference"
+					},
+					"name": "sink1"
+				}
+			],
+			"transformations": [
+				{
+					"name": "derivedColumn1"
+				},
+				{
+					"name": "derivedColumn2"
+				},
+				{
+					"name": "derivedColumn3"
+				},
+				{
+					"name": "select1"
+				},
+				{
+					"name": "aggregate1"
+				}
+			],
+			"scriptLines": [
+				"source(output(",
+				"          statusId as string,",
+				"          status as string,",
+				"          {_source_file} as string,",
+				"          {_ingested_at} as timestamp",
+				"     ),",
+				"     allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     isolationLevel: 'READ_UNCOMMITTED',",
+				"     format: 'table') ~> source1",
+				"source1 derive(each(match(type == 'string'), $$ = iif(in(['\\\\N','N/A','NULL',''], regexReplace(trim($$), '\\\\s+', ' ')), toString(null()), regexReplace(trim($$), '\\\\s+', ' ')))) ~> derivedColumn1",
+				"derivedColumn1 derive(statusId = toInteger(statusId),",
+				"          is_finished_flag = status == 'Finished' || (startsWith(status, '+') && instr(status, 'Lap') > 0)) ~> derivedColumn2",
+				"derivedColumn2 derive(status_category = iif(is_finished_flag, 'Finished',   case(     in(['Accident','Collision','Collision damage','Spun off','Fatal accident','Damage','Debris'], status), 'Accident',     in(['Disqualified','Excluded','Withdrew','Not classified','107% Rule','Did not qualify','Did not prequalify',         'Injured','Injury','Eye injury','Illness','Physical','Driver unwell','Retired','Safety','Safety concerns',         'Not restarted','Underweight'], status), 'Other',     'Mechanical'   ) )) ~> derivedColumn3",
+				"derivedColumn3 select(mapColumn(",
+				"          status_id = statusId,",
+				"          status_description = status,",
+				"          is_finished_flag,",
+				"          status_category",
+				"     ),",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true) ~> select1",
+				"select1 aggregate(groupBy(status_id),",
+				"     each(match(name != 'status_id'), $$ = first($$))) ~> aggregate1",
+				"aggregate1 sink(allowSchemaDrift: true,",
+				"     validateSchema: false,",
+				"     input(",
+				"          status_id as integer,",
+				"          status_description as string,",
+				"          status_category as string,",
+				"          is_finished_flag as boolean",
+				"     ),",
+				"     deletable:false,",
+				"     insertable:true,",
+				"     updateable:false,",
+				"     upsertable:false,",
+				"     truncate:true,",
+				"     format: 'table',",
+				"     skipDuplicateMapInputs: true,",
+				"     skipDuplicateMapOutputs: true,",
+				"     errorHandlingOption: 'stopOnFirstError',",
+				"     mapColumn(",
+				"          status_id,",
+				"          status_description,",
+				"          status_category,",
+				"          is_finished_flag",
+				"     )) ~> sink1"
+			]
+		}
+	}
+}

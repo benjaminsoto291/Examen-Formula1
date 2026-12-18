@@ -1,5 +1,5 @@
 {
-	"name": "dw_silver_drivers",
+	"name": "df_silver_drivers",
 	"properties": {
 		"folder": {
 			"name": "silver"
@@ -59,7 +59,7 @@
 				"     validateSchema: false,",
 				"     isolationLevel: 'READ_UNCOMMITTED',",
 				"     format: 'table') ~> source1",
-				"source1 derive(each(match(type == 'string'), $$ = iif(in(['\\\\N','N/A','NULL',''], regexReplace(trim($$), '\\\\s+', ' ')), toString(null()), regexReplace(trim($$), '\\\\s+', ' ')))) ~> derivedColumn1",
+				"source1 derive(each(match(type=='string'), $$ = iif(in(['\\\\N','N/A','NULL',''], regexReplace(trim($$), '\\\\s+', ' ')), toString(null()), regexReplace(trim($$), '\\\\s+', ' ')))) ~> derivedColumn1",
 				"derivedColumn1 derive(driverId = toInteger(driverId),",
 				"          number = toInteger(number),",
 				"          code = upper(code),",
@@ -83,7 +83,7 @@
 				"     skipDuplicateMapInputs: true,",
 				"     skipDuplicateMapOutputs: true) ~> select1",
 				"select1 aggregate(groupBy(driver_id),",
-				"     each(match(name != 'driver_id'), $$ = first($$))) ~> aggregate1",
+				"     each(match(name!='driver_id'), $$ = first($$))) ~> aggregate1",
 				"aggregate1 sink(allowSchemaDrift: true,",
 				"     validateSchema: false,",
 				"     input(",
